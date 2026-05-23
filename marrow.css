@@ -1,0 +1,495 @@
+/* Marrow — design tokens & shared screen styles */
+
+/* ───────────── app shell (real, not the design canvas) ───────────── */
+.mw-app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  background: var(--bone, #efece5);
+}
+.mw-frame {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  height: 100%;
+  background: var(--bone);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 520px) {
+  .mw-app { background: oklch(0.88 0.014 80); }
+  .mw-frame {
+    margin: 24px 0;
+    max-height: calc(100vh - 48px);
+    box-shadow: 0 24px 60px -24px rgba(60,40,20,0.30), 0 2px 0 rgba(60,40,20,0.05);
+    border: 0.5px solid var(--rule);
+  }
+}
+
+.mw-view {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: env(safe-area-inset-top, 14px) 0 calc(64px + env(safe-area-inset-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+.mw-app .mw-tabbar {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+.mw-app .mw-tabbar .tab {
+  cursor: pointer;
+  user-select: none;
+  flex: 1;
+  padding: 8px 4px;
+  background: transparent;
+  border: 0;
+}
+.mw-app .mw-tabbar .tab:focus-visible { outline: 1px dashed var(--ink-3); outline-offset: 2px; }
+
+.mw-view::before {
+  content: "";
+  position: absolute; inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(60,40,20,0.018) 0, transparent 60%),
+    radial-gradient(circle at 80% 90%, rgba(60,40,20,0.022) 0, transparent 55%);
+  mix-blend-mode: multiply;
+}
+
+.mw-input {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 0.5px solid var(--rule);
+  font-family: var(--serif);
+  font-size: 16px;
+  color: var(--ink);
+  padding: 6px 2px;
+  width: 100%;
+  font-style: italic;
+}
+.mw-input:focus { outline: none; border-bottom-color: var(--ink-2); background: var(--bone-2); }
+.mw-input::placeholder { color: var(--ink-3); opacity: 0.55; font-style: italic; }
+
+.mw-textarea {
+  appearance: none;
+  background: transparent;
+  border: 0.5px solid var(--rule);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink);
+  padding: 12px 14px;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 92px;
+  font-style: italic;
+}
+.mw-textarea:focus { outline: none; border-color: var(--ink-2); background: var(--paper); }
+.mw-textarea::placeholder { color: var(--ink-3); opacity: 0.55; }
+
+.mw-chip-btn {
+  cursor: pointer;
+  user-select: none;
+  background: transparent;
+  font-family: inherit;
+}
+.mw-action { cursor: pointer; }
+.mw-action:disabled { opacity: 0.45; cursor: default; }
+
+.mw-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.mw-link:hover { color: var(--ink); }
+
+.mw-daynav {
+  display: flex; align-items: baseline; gap: 14px;
+  padding: 0 28px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.mw-daynav button {
+  background: transparent; border: 0; padding: 0; cursor: pointer;
+  font: inherit; color: var(--ink-3); letter-spacing: inherit;
+}
+.mw-daynav button:hover { color: var(--ink); }
+.mw-daynav .now { color: var(--ink); }
+
+.mw-listrow {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  gap: 14px;
+  padding: 12px 0;
+  align-items: baseline;
+  border-top: 0.5px solid var(--rule);
+}
+
+.mw-plant-card {
+  display: block;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.mw-plant-card .mw-plate { aspect-ratio: 3 / 4; }
+.mw-plant-card:focus-visible .mw-plate {
+  outline: 1px solid var(--ink-2); outline-offset: 2px;
+}
+
+.mw-hrow:hover .mw-hrow-x,
+.mw-hrow:focus-within .mw-hrow-x { opacity: 1; }
+.mw-hrow-x {
+  width: 22px; height: 22px; padding: 0;
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--ink-3);
+  font-family: var(--serif); font-size: 18px; line-height: 1;
+  opacity: 0; transition: opacity 0.12s, color 0.12s;
+}
+.mw-hrow-x:hover { color: var(--rust); }
+
+.mw-welcome-banner {
+  background: var(--paper);
+  border: 0.5px solid var(--rule);
+  padding: 18px 18px 16px;
+  margin: 0 28px;
+}
+
+
+:root {
+  /* Palette — bone, ink, dried herb, tincture amber, oxidized copper */
+  --bone:    oklch(0.95 0.012 82);
+  --bone-2:  oklch(0.92 0.014 82);
+  --bone-3:  oklch(0.88 0.018 82);
+  --paper:   oklch(0.97 0.008 82);
+  --ink:     oklch(0.22 0.012 60);
+  --ink-2:   oklch(0.36 0.012 60);
+  --ink-3:   oklch(0.52 0.014 70);
+  --rule:    oklch(0.78 0.018 80);
+  --herb:    oklch(0.50 0.045 110);
+  --herb-2:  oklch(0.42 0.045 115);
+  --amber:   oklch(0.60 0.11 65);
+  --amber-2: oklch(0.50 0.10 55);
+  --copper:  oklch(0.55 0.05 175);
+  --rust:    oklch(0.48 0.10 35);
+
+  /* Type */
+  --serif:   "EB Garamond", "Cormorant Garamond", "Adobe Garamond Pro", Garamond, "Times New Roman", serif;
+  --display: "IM Fell English SC", "IM Fell DW Pica SC", "EB Garamond", serif;
+  --hand:    "IM Fell English", "IM Fell DW Pica", "EB Garamond", serif;
+  --mono:    "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+}
+
+/* ───────────── base screen ───────────── */
+.mw-screen {
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--bone);
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+/* subtle paper grain — extremely faint, monochrome */
+.mw-screen::before {
+  content: "";
+  position: absolute; inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(60,40,20,0.018) 0, transparent 60%),
+    radial-gradient(circle at 80% 90%, rgba(60,40,20,0.022) 0, transparent 55%);
+  mix-blend-mode: multiply;
+}
+
+.mw-scroll {
+  position: absolute;
+  inset: 0;
+  padding: 62px 0 34px;
+  overflow: hidden;
+}
+
+/* ───────────── chrome — date strip / nav ───────────── */
+.mw-datestrip {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 28px 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.mw-datestrip .dot { color: var(--rule); }
+
+.mw-tabbar {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  height: 64px;
+  border-top: 0.5px solid var(--rule);
+  background: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 24px 10px;
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: lowercase;
+}
+.mw-tabbar .tab {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  color: var(--ink-3);
+}
+.mw-tabbar .tab.active { color: var(--ink); }
+.mw-tabbar .tab .glyph {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/* ───────────── headings ───────────── */
+.mw-eyebrow {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--ink-3);
+}
+.mw-title {
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  color: var(--ink);
+  margin: 4px 0 0;
+}
+.mw-section-h {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  display: flex; align-items: baseline; gap: 10px;
+}
+.mw-section-h::after {
+  content: ""; flex: 1; height: 0.5px; background: var(--rule);
+  align-self: center; transform: translateY(2px);
+}
+
+.mw-body {
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+/* ───────────── rules & dividers ───────────── */
+.mw-rule { height: 0.5px; background: var(--rule); border: 0; }
+.mw-rule-double {
+  border: 0;
+  border-top: 0.5px solid var(--rule);
+  border-bottom: 0.5px solid var(--rule);
+  height: 3px;
+}
+
+/* ───────────── chips ───────────── */
+.mw-chip {
+  display: inline-flex; align-items: center;
+  padding: 7px 14px;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-style: italic;
+  color: var(--ink-2);
+  background: transparent;
+  border: 0.5px solid var(--rule);
+  border-radius: 999px;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+}
+.mw-chip.on {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+/* ───────────── placeholder plate (botanical) ───────────── */
+.mw-plate {
+  position: relative;
+  background: var(--paper);
+  border: 0.5px solid var(--rule);
+}
+.mw-plate::before {
+  /* hand-drawn-style cross-hatched diagonal stripes */
+  content: "";
+  position: absolute; inset: 0;
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0, transparent 6px,
+    oklch(0.78 0.02 80 / 0.5) 6px, oklch(0.78 0.02 80 / 0.5) 6.5px
+  );
+  pointer-events: none;
+}
+.mw-plate .annot {
+  position: absolute; bottom: 8px; left: 10px; right: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  text-align: center;
+  background: var(--paper);
+  padding: 2px 6px;
+  display: inline-block;
+}
+
+/* ───────────── bristle / bowel selector ───────────── */
+.mw-bristol-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 10px 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  border: 0.5px solid transparent;
+}
+.mw-bristol-cell.on {
+  border-color: var(--rule);
+  background: var(--paper);
+}
+.mw-bristol-cell .roman {
+  font-family: var(--display);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--ink-2);
+}
+
+/* ───────────── quote (italic w/ attribution) ───────────── */
+.mw-quote {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.mw-cite {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* ───────────── small mono caption ───────────── */
+.mw-caption {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* ───────────── card / cartouche ───────────── */
+.mw-card {
+  background: var(--paper);
+  border: 0.5px solid var(--rule);
+  padding: 18px 18px 16px;
+}
+
+/* ───────────── synthesis observation ───────────── */
+.mw-obs {
+  border-left: 1.5px solid var(--amber);
+  padding-left: 14px;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink);
+  font-style: italic;
+}
+
+/* ───────────── action / button ───────────── */
+.mw-action {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 18px;
+  font-family: var(--display);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  background: var(--ink);
+  color: var(--paper);
+  border: 0;
+}
+.mw-action.ghost {
+  background: transparent;
+  color: var(--ink-2);
+  border: 0.5px solid var(--rule);
+}
+
+/* ───────────── editable rows ───────────── */
+[contenteditable]:focus {
+  outline: none;
+  background: var(--bone-2);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+[contenteditable][data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--ink-3);
+  opacity: 0.5;
+  font-style: italic;
+}
+
+.mw-prow:hover .mw-prow-x,
+.mw-prow:focus-within .mw-prow-x {
+  opacity: 1;
+}
+
+/* ───────────── tongue capture frame ───────────── */
+.mw-tongue {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  background: var(--paper);
+  border: 0.5px solid var(--rule);
+  overflow: hidden;
+}
+.mw-tongue .cross {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 0.25px), var(--rule) 50%, transparent calc(50% + 0.25px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.25px), var(--rule) 50%, transparent calc(50% + 0.25px));
+  opacity: 0.5;
+}
+.mw-tongue .guide {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  width: 56%; height: 70%;
+  border: 0.5px dashed var(--ink-3);
+  border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
+  opacity: 0.55;
+}

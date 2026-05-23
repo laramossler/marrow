@@ -353,7 +353,12 @@ async function seedIfNeeded(client, userId) {
 function SetupScreen({ onSaved }) {
   const [url, setUrl] = useState('');
   const [anon, setAnon] = useState('');
-  const valid = /^https:\/\/.+\.supabase\.co\/?$/.test(url.trim()) && anon.trim().length > 20;
+  const urlOk = (() => {
+    const u = url.trim();
+    if (!u.startsWith('https://')) return false;
+    try { new URL(u); return true; } catch { return false; }
+  })();
+  const valid = urlOk && anon.trim().length > 20;
 
   return (
     <div className="mw-screen" style={{ overflowY: 'auto' }}>

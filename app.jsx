@@ -154,28 +154,54 @@ const BRISTOL = [
 const ENERGY_WORDS = ['clear','foggy','heavy','light','scattered','settled','depleted','ready'];
 
 // ───────────────────────────────────────────────────────────────
-// Supabase config + client init
+// Supabase client — credentials baked in.
+// The publishable / anon key is safe in the client; RLS policies
+// (created by supabase/schema.sql) scope every row to its owner.
 // ───────────────────────────────────────────────────────────────
-const SB_CONFIG_KEY = 'marrow:supabase';
+const SUPABASE_URL = 'https://cipbqgchmkwqzsihcpcc.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_ULE9xmfuz-oeyhZMvc73mQ_rAoVBnH1';
 
-function loadSbConfig() {
-  try {
-    const raw = localStorage.getItem(SB_CONFIG_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return null;
+const supabaseClient = (window.supabase && window.supabase.createClient)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    })
+  : null;
+
+// ───────────────────────────────────────────────────────────────
+// Sync tracking — visible "saving / saved / failed" status
+// + a registry of pending-flush callbacks so we can drain
+// debounced writes on tab close / hide.
+// ───────────────────────────────────────────────────────────────
+const _syncListeners = new Set();
+let _inflight = 0;
+let _lastSavedAt = null;
+let _lastError = null;
+function _notify() {
+  const snap = { inflight: _inflight, lastSavedAt: _lastSavedAt, error: _lastError };
+  _syncListeners.forEach((fn) => fn(snap));
+}
+function trackSync(promise) {
+  _inflight += 1; _notify();
+  return promise.then((r) => {
+    if (r && r.error) { _lastError = r.error.message || String(r.error); }
+    else { _lastSavedAt = Date.now(); _lastError = null; }
+    return r;
+  }).catch((e) => { _lastError = e && e.message ? e.message : String(e); throw e; })
+    .finally(() => { _inflight -= 1; _notify(); });
+}
+function useSyncStatus() {
+  const [s, setS] = useState({ inflight: _inflight, lastSavedAt: _lastSavedAt, error: _lastError });
+  useEffect(() => { _syncListeners.add(setS); return () => { _syncListeners.delete(setS); }; }, []);
+  return s;
 }
 
-function saveSbConfig(cfg) {
-  localStorage.setItem(SB_CONFIG_KEY, JSON.stringify(cfg));
-}
-
-// Make a singleton client tied to a config.
-function makeClient(cfg) {
-  if (!cfg || !cfg.url || !cfg.anon) return null;
-  if (!window.supabase || !window.supabase.createClient) return null;
-  return window.supabase.createClient(cfg.url, cfg.anon, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+const _flushers = new Set();
+function flushAllPending() { _flushers.forEach((f) => { try { f(); } catch {} }); }
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', flushAllPending);
+  window.addEventListener('pagehide', flushAllPending);
+  window.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushAllPending();
   });
 }
 
@@ -209,11 +235,6 @@ function useSyncedArray(client, userId, table, { keyField = 'id', defaults = [],
   }, [client, userId, table]);
 
   // Diff & sync (debounced)
-  const scheduleSync = (next) => {
-    nextRef.current = next;
-    if (pendingRef.current) clearTimeout(pendingRef.current);
-    pendingRef.current = setTimeout(() => doSync(), 350);
-  };
   const doSync = async () => {
     if (!client || !userId) return;
     const prev = pushedRef.current;
@@ -228,16 +249,30 @@ function useSyncedArray(client, userId, table, { keyField = 'id', defaults = [],
 
     const toDeleteKeys = prev.filter((p) => !nextByKey[p[keyField]]).map((p) => p[keyField]);
 
+    pushedRef.current = next;
+
     if (toUpsert.length) {
-      const { error } = await client.from(table).upsert(toUpsert);
-      if (error) console.error('upsert', table, error);
+      await trackSync(client.from(table).upsert(toUpsert)).catch((e) => console.error('upsert', table, e));
     }
     if (toDeleteKeys.length) {
-      const { error } = await client.from(table).delete().eq('user_id', userId).in(keyField, toDeleteKeys);
-      if (error) console.error('delete', table, error);
+      await trackSync(client.from(table).delete().eq('user_id', userId).in(keyField, toDeleteKeys))
+        .catch((e) => console.error('delete', table, e));
     }
-    pushedRef.current = next;
   };
+  const flushNow = () => {
+    if (pendingRef.current) { clearTimeout(pendingRef.current); pendingRef.current = null; doSync(); }
+  };
+  const scheduleSync = (next) => {
+    nextRef.current = next;
+    if (pendingRef.current) clearTimeout(pendingRef.current);
+    pendingRef.current = setTimeout(() => { pendingRef.current = null; doSync(); }, 300);
+  };
+
+  // Register a flusher so tab-close / hide can drain pending writes.
+  useEffect(() => {
+    _flushers.add(flushNow);
+    return () => { _flushers.delete(flushNow); flushNow(); };
+  }, [client, userId]);
 
   const setItems = (updater) => {
     _set((cur) => {
@@ -348,71 +383,58 @@ async function seedIfNeeded(client, userId) {
 }
 
 // ───────────────────────────────────────────────────────────────
-// Setup screen — paste Supabase URL + anon key
+// SaveBadge — small floating pill in the corner showing sync state.
+// Quiet when idle; "saving…" while writes are in flight; "save failed"
+// in rust if anything goes wrong, with the error in the tooltip.
 // ───────────────────────────────────────────────────────────────
-function SetupScreen({ onSaved }) {
-  const [url, setUrl] = useState('');
-  const [anon, setAnon] = useState('');
-  const urlOk = (() => {
-    const u = url.trim();
-    if (!u.startsWith('https://')) return false;
-    try { new URL(u); return true; } catch { return false; }
-  })();
-  const valid = urlOk && anon.trim().length > 20;
+function SaveBadge() {
+  const s = useSyncStatus();
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  let label, tone;
+  if (s.error) { label = 'save failed'; tone = 'err'; }
+  else if (s.inflight > 0) { label = 'saving…'; tone = 'busy'; }
+  else if (s.lastSavedAt) {
+    const sec = Math.max(0, Math.floor((Date.now() - s.lastSavedAt) / 1000));
+    if (sec < 4) label = 'saved';
+    else if (sec < 60) label = `saved · ${sec}s ago`;
+    else if (sec < 3600) label = `saved · ${Math.floor(sec/60)}m ago`;
+    else label = 'saved';
+    tone = 'idle';
+  } else {
+    label = 'idle'; tone = 'idle';
+  }
+
+  const styles = {
+    err:  { color: 'var(--rust)',  borderColor: 'var(--rust)' },
+    busy: { color: 'var(--ink-2)', borderColor: 'var(--ink-3)' },
+    idle: { color: 'var(--ink-3)', borderColor: 'var(--rule)' },
+  }[tone];
 
   return (
-    <div className="mw-screen" style={{ overflowY: 'auto' }}>
-      <div style={{ padding: '60px 28px 24px' }}>
-        <div className="mw-eyebrow">first · one time</div>
-        <h1 className="mw-title" style={{ fontSize: 32 }}>Connect to your<br/>Supabase project.</h1>
-        <div style={{ marginTop: 14, fontFamily: 'var(--serif)', fontSize: 15, fontStyle: 'italic', color: 'var(--ink-2)', lineHeight: 1.55 }}>
-          Find these under <em>Project Settings → API</em> in your Supabase dashboard. They are saved only to this browser.
-        </div>
-      </div>
-
-      <div style={{ padding: '12px 28px 0' }}>
-        <div className="mw-section-h">project url</div>
-        <input
-          className="mw-input"
-          type="text"
-          placeholder="https://xxxxxxxxxxxx.supabase.co"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          style={{ marginTop: 8 }}
-          autoCapitalize="off" autoCorrect="off" spellCheck={false}
-        />
-      </div>
-
-      <div style={{ padding: '20px 28px 0' }}>
-        <div className="mw-section-h">anon · public key</div>
-        <textarea
-          className="mw-textarea"
-          placeholder="eyJhbGciOi…"
-          value={anon}
-          onChange={(e) => setAnon(e.target.value)}
-          style={{ marginTop: 8, fontFamily: 'var(--mono)', fontSize: 12, fontStyle: 'normal', wordBreak: 'break-all' }}
-          spellCheck={false}
-        />
-      </div>
-
-      <div style={{ padding: '24px 28px 0' }}>
-        <div className="mw-section-h">before you continue</div>
-        <div style={{ marginTop: 12, fontFamily: 'var(--serif)', fontSize: 15, color: 'var(--ink-2)', lineHeight: 1.55 }}>
-          Open <em>SQL Editor</em> in your Supabase dashboard and run the file at <span style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>supabase/schema.sql</span> once. It creates the tables and the row-level security policies that keep your data yours.
-        </div>
-      </div>
-
-      <div style={{ padding: '28px 28px 60px', textAlign: 'center' }}>
-        <button
-          className="mw-action"
-          disabled={!valid}
-          onClick={() => {
-            const u = url.trim().replace(/\/$/, '');
-            saveSbConfig({ url: u, anon: anon.trim() });
-            onSaved({ url: u, anon: anon.trim() });
-          }}
-        >save & continue</button>
-      </div>
+    <div
+      title={s.error || ''}
+      style={{
+        position: 'fixed', right: 14, bottom: 74,
+        zIndex: 50, pointerEvents: s.error ? 'auto' : 'none',
+        padding: '4px 9px', borderRadius: 999,
+        background: 'rgba(247, 244, 235, 0.86)',
+        backdropFilter: 'blur(6px)',
+        border: `0.5px solid ${styles.borderColor}`,
+        fontFamily: 'var(--mono)', fontSize: 10, letterSpacing: '0.08em',
+        textTransform: 'uppercase',
+        color: styles.color,
+        opacity: tone === 'idle' && s.lastSavedAt && (Date.now() - s.lastSavedAt) > 6000 ? 0.45 : 1,
+        transition: 'opacity 0.3s',
+      }}
+    >
+      {label}
+      {/* re-render hint */}
+      <span style={{ display: 'none' }}>{tick}</span>
     </div>
   );
 }
@@ -420,7 +442,7 @@ function SetupScreen({ onSaved }) {
 // ───────────────────────────────────────────────────────────────
 // Auth screen — magic-link email sign-in
 // ───────────────────────────────────────────────────────────────
-function AuthScreen({ client, onReconfigure }) {
+function AuthScreen({ client }) {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -481,9 +503,6 @@ function AuthScreen({ client, onReconfigure }) {
         </div>
       )}
 
-      <div style={{ padding: '60px 28px 40px', textAlign: 'center' }}>
-        <button className="mw-link" onClick={onReconfigure} style={{ opacity: 0.5 }}>change supabase connection</button>
-      </div>
     </div>
   );
 }
@@ -1227,54 +1246,42 @@ function MarrowApp({ client, userId, onSignOut }) {
 }
 
 // ───────────────────────────────────────────────────────────────
-// Root — handles setup → auth → app
+// Root — handles auth → seed → app
 // ───────────────────────────────────────────────────────────────
 function Root() {
-  const [config, setConfig] = useState(() => loadSbConfig());
-  const [client, setClient] = useState(null);
-  const [session, setSession] = useState(undefined); // undefined = loading, null = logged out
+  const client = supabaseClient;
+  const [session, setSession] = useState(undefined);
   const [seeded, setSeeded] = useState(false);
 
-  // Build/rebuild client whenever config changes
   useEffect(() => {
-    const c = makeClient(config);
-    setClient(c);
-    if (!c) { setSession(null); return; }
+    if (!client) { setSession(null); return; }
     let sub;
     (async () => {
-      const { data } = await c.auth.getSession();
+      const { data } = await client.auth.getSession();
       setSession(data.session || null);
-      const { data: s } = c.auth.onAuthStateChange((_evt, sess) => setSession(sess || null));
+      const { data: s } = client.auth.onAuthStateChange((_evt, sess) => setSession(sess || null));
       sub = s.subscription;
     })();
     return () => { if (sub) sub.unsubscribe(); };
-  }, [config]);
+  }, []);
 
-  // Seed defaults once per user
   useEffect(() => {
     if (!client || !session?.user?.id) { setSeeded(false); return; }
     (async () => {
       try { await seedIfNeeded(client, session.user.id); } catch (e) { console.error('seed', e); }
       setSeeded(true);
     })();
-  }, [client, session?.user?.id]);
+  }, [session?.user?.id]);
 
-  const reconfigure = () => {
-    if (!confirm('Forget this Supabase connection? You will need to paste your URL & key again.')) return;
-    localStorage.removeItem(SB_CONFIG_KEY);
-    setConfig(null);
-  };
-  const signOut = async () => {
-    if (client) await client.auth.signOut();
-  };
+  const signOut = async () => { if (client) await client.auth.signOut(); };
 
   let body;
-  if (!config) {
-    body = <SetupScreen onSaved={setConfig} />;
+  if (!client) {
+    body = <LoadingScreen note="the network library hasn't loaded — check your connection." />;
   } else if (session === undefined) {
     body = <LoadingScreen note="reading the air…" />;
   } else if (!session) {
-    body = <AuthScreen client={client} onReconfigure={reconfigure} />;
+    body = <AuthScreen client={client} />;
   } else if (!seeded) {
     body = <LoadingScreen note="preparing the pages…" />;
   } else {
@@ -1284,6 +1291,7 @@ function Root() {
   return (
     <div className="mw-app">
       <div className="mw-frame">{body}</div>
+      {session && seeded && <SaveBadge />}
     </div>
   );
 }

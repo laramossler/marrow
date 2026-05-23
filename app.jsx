@@ -526,9 +526,100 @@ function LoadingScreen({ note }) {
 // ───────────────────────────────────────────────────────────────
 // 1 · Today — morning ritual capture + this week
 // ───────────────────────────────────────────────────────────────
-function emptyEntry(date) { return { date, tongue: '', bristol: null, energy: [], notes: '' }; }
+function emptyEntry(date) { return { date, tongue: '', bristol: null, energy: [], notes: '', tongue_photo_url: null }; }
 
-function TodayScreen({ entries, upsertEntry, currentDate, setCurrentDate }) {
+// Downscale a captured photo before upload so we don't push 5MB iPhone
+// JPEGs across the wire. Returns a Blob (jpeg) or the original if it
+// couldn't be processed.
+async function shrinkImage(file, maxDim = 1400, quality = 0.82) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bmp, 0, 0, w, h);
+    return await new Promise((resolve) => canvas.toBlob((b) => resolve(b || file), 'image/jpeg', quality));
+  } catch {
+    return file;
+  }
+}
+
+function TongueSection({ entry, patch, dateLabel, client, userId, dateKey }) {
+  const [busy, setBusy] = useState(false);
+  const onPickFile = async (file) => {
+    if (!client || !userId) return;
+    setBusy(true);
+    try {
+      const blob = await shrinkImage(file);
+      const ext = (blob.type && blob.type.includes('png')) ? 'png' : 'jpg';
+      const path = `${userId}/${dateKey}-${Date.now()}.${ext}`;
+      const upload = client.storage.from('tongue').upload(path, blob, {
+        upsert: true, contentType: blob.type || 'image/jpeg', cacheControl: '3600',
+      });
+      const res = await trackSync(upload);
+      if (res && res.error) throw res.error;
+      const { data } = client.storage.from('tongue').getPublicUrl(path);
+      patch({ tongue_photo_url: data.publicUrl });
+    } catch (e) {
+      console.error('tongue upload', e);
+      alert('Photo upload failed: ' + (e.message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onClear = () => patch({ tongue_photo_url: null });
+
+  return (
+    <div style={{ padding: '22px 28px 18px' }}>
+      <div className="mw-section-h">tongue</div>
+      <div style={{ marginTop: 12 }}>
+        <TonguePlate
+          photoUrl={entry.tongue_photo_url}
+          onPickFile={onPickFile}
+          onClear={onClear}
+          dateLabel={dateLabel}
+          busy={busy}
+        />
+        <textarea
+          className="mw-textarea"
+          style={{ marginTop: 10, minHeight: 70 }}
+          placeholder="scalloped edges, coating thickness, colour, moisture…"
+          value={entry.tongue || ''}
+          onChange={(e) => patch({ tongue: e.target.value })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function TonguePlate({ photoUrl, onPickFile, onClear, dateLabel, busy }) {
+  const fileRef = useRef(null);
+  return (
+    <div className="mw-tongue">
+      {photoUrl
+        ? <img src={photoUrl} className="mw-tongue-photo" alt="tongue" />
+        : <><div className="cross" /><div className="guide" /></>
+      }
+      <div style={{ position: 'absolute', top: 10, left: 12, zIndex: 2, fontFamily: 'var(--mono)', fontSize: 10, letterSpacing: '0.1em', color: 'var(--ink-3)', textTransform: 'uppercase' }}>plate · {dateLabel}</div>
+      <input
+        ref={fileRef} type="file" accept="image/*" capture="environment"
+        style={{ display: 'none' }}
+        onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) onPickFile(f); e.target.value = ''; }}
+      />
+      <button className="mw-tongue-photo-btn" onClick={() => fileRef.current && fileRef.current.click()} disabled={busy}>
+        {busy ? 'uploading…' : (photoUrl ? '↻ retake' : '+ photo')}
+      </button>
+      {photoUrl && !busy && (
+        <button className="mw-tongue-photo-btn" style={{ right: 96 }} onClick={onClear}>× remove</button>
+      )}
+    </div>
+  );
+}
+
+function TodayScreen({ entries, upsertEntry, currentDate, setCurrentDate, client, userId }) {
   const key = dateKey(currentDate);
   const entry = entries.find((e) => e.date === key) || emptyEntry(key);
   const patch = (p) => upsertEntry(key, p);
@@ -586,24 +677,14 @@ function TodayScreen({ entries, upsertEntry, currentDate, setCurrentDate }) {
         <h1 className="mw-title">A quiet attendance.</h1>
       </div>
 
-      <div style={{ padding: '22px 28px 18px' }}>
-        <div className="mw-section-h">tongue</div>
-        <div style={{ marginTop: 12 }}>
-          <div className="mw-tongue">
-            <div className="cross" />
-            <div className="guide" />
-            <div style={{ position: 'absolute', top: 10, left: 12, fontFamily: 'var(--mono)', fontSize: 10, letterSpacing: '0.1em', color: 'var(--ink-3)', textTransform: 'uppercase' }}>plate · {shortStamp(currentDate)}</div>
-            <div style={{ position: 'absolute', bottom: 10, right: 12, fontFamily: 'var(--mono)', fontSize: 10, letterSpacing: '0.1em', color: 'var(--ink-3)', textTransform: 'uppercase' }}>describe below</div>
-          </div>
-          <textarea
-            className="mw-textarea"
-            style={{ marginTop: 10, minHeight: 70 }}
-            placeholder="scalloped edges, coating thickness, colour, moisture…"
-            value={entry.tongue || ''}
-            onChange={(e) => patch({ tongue: e.target.value })}
-          />
-        </div>
-      </div>
+      <TongueSection
+        entry={entry}
+        patch={patch}
+        dateLabel={shortStamp(currentDate)}
+        client={client}
+        userId={userId}
+        dateKey={key}
+      />
 
       <div style={{ padding: '6px 28px 18px' }}>
         <div className="mw-section-h">stool · bristol</div>
@@ -1220,7 +1301,7 @@ function MarrowApp({ client, userId, onSignOut }) {
 
   let body;
   if (tab === 'today') {
-    body = <TodayScreen entries={entries} upsertEntry={upsertEntry} currentDate={currentDate} setCurrentDate={setCurrentDate} />;
+    body = <TodayScreen entries={entries} upsertEntry={upsertEntry} currentDate={currentDate} setCurrentDate={setCurrentDate} client={client} userId={userId} />;
   } else if (tab === 'protocols') {
     body = <ProtocolsScreen items={protocols} setItems={setProtocols} />;
   } else if (tab === 'plants') {
